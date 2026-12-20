@@ -56,6 +56,7 @@ Zero dependencies; requires Python 3.10 or newer.
 | `--stop` | halt after the first failing check |
 | `--first N` | check only the first N tokens |
 | `--from-stdin` | take input on standard input |
+| `--apply` | write fixes to a new file |
 
 ## Not supported
 
