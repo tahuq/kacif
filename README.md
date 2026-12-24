@@ -1,23 +1,35 @@
 # kacif
 
-Lint-style exp lint checks for JSON Web Tokens, implemented in Python with zero dependencies.
+Small Python command for fragment drop scan across URLs, written so the output can be committed and diffed.
 
-Exp lint checks for JSON Web Tokens (python, single file, no dependencies)
+kacif - fragment drop scan for URLs, in Python
 
 
 ## Documentation
 
 - [Usage guide](./USAGE.md): commands, flags and exit codes
 - [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about exp lint
+- [FAQ](./FAQ.md): common questions about fragment drop scan
 - [Changelog](./CHANGELOG.md): what changed in each release
 - [Examples](./EXAMPLES.md): sample inputs and the reports they produce
 - [Releases](https://github.com/tahuq/kacif/releases) and [wiki](https://github.com/tahuq/kacif/wiki)
 
-## Quick start
+## Motivation
+
+It is easy to assume this is solved. It is not: the WHATWG URL standard and RFC 3986 parse some inputs differently, while internationalized domain names are compared in punycode form.
+
+## Getting it
 
 ```sh
-python -m kacif sample.jwt
+pip install git+https://github.com/tahuq/kacif
+```
+
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## Running it
+
+```sh
+python -m kacif sample.url
 ```
 
 From code:
@@ -25,82 +37,75 @@ From code:
 ```python
 from main import run
 
-code = run(["--apply", "sample.jwt"])
+code = run(["--format ndjson", "sample.url"])
 raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## The problem
-
-Edge cases drive this project. Example one: HS256 and RS256 confusion lets a public key be used as an HMAC secret. Example two: alg none must be rejected, or anyone can forge a token.
-
-## Setup
-
-```sh
-pip install git+https://github.com/tahuq/kacif
-```
-
-Zero dependencies; requires Python 3.10 or newer.
-
-## Checks
-
-- Base64url drops padding, so standard base64 decoders may fail.
-- The payload is only encoded, not encrypted, unless it is a JWE.
-- Exp, nbf and iat are seconds since the epoch, not milliseconds.
-
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--stop` | halt after the first failing check |
-| `--first N` | check only the first N tokens |
-| `--from-stdin` | take input on standard input |
-| `--apply` | write fixes to a new file |
+| `--silent` | suppress output; rely on the exit code |
+| `-` | read from stdin |
+| `--limit N` | inspect at most N URLs |
+| `--write` | save a repaired copy as <input>.fixed |
+| `--fail-fast` | stop at the first finding |
 
-## Not supported
+## What it catches
 
-Pathological inputs may be slow; correctness wins.
+- Query parameter order is not significant to most servers but breaks naive caching.
+- Default ports (80, 443) are usually dropped in canonical form.
+- Percent-encoding is case-insensitive in hex digits but many tools compare bytes.
 
-## Common questions
+## Questions
 
-**Same input, same output?**
-Yes, byte for byte.
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
 
-**Large inputs?**
-It reads tokens incrementally, so memory use stays low.
+**How big can inputs be?**
+Inputs are processed URL by URL, so size is bounded by disk, not memory.
 
-**Does it touch the original JSON Web Tokens?**
-Never. Fixes, if requested, go to a new file.
+**Will it modify my URLs?**
+No. `--write` creates a separate file and leaves the original alone.
+
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
 
-## Reporting issues
+## Known gaps
 
-Please paste the exact input; most bugs are edge cases.
+Speed is secondary to correct, repeatable results.
 
-## Reference
+## Helping out
 
-HS256 and RS256 confusion lets a public key be used as an HMAC secret. Alg none must be rejected, or anyone can forge a token. Base64url drops padding, so standard base64 decoders may fail. The payload is only encoded, not encrypted, unless it is a JWE. Exp, nbf and iat are seconds since the epoch, not milliseconds. Clock skew between issuer and verifier needs a small leeway.
+Patches with a fixture are easy to merge.
 
-## Example run
+## Notes on URLs
+
+The WHATWG URL standard and RFC 3986 parse some inputs differently. Internationalized domain names are compared in punycode form. Query parameter order is not significant to most servers but breaks naive caching. Default ports (80, 443) are usually dropped in canonical form. Percent-encoding is case-insensitive in hex digits but many tools compare bytes. A path of /a/../b normalizes to /b, which some proxies skip.
+
+## Sample output
 
 ```
-[OK] kacif token=1 HS256 and RS256 confusion lets a public key be used as an HM
-[OK] kacif token=2 alg none must be rejected, or anyone can forge a token
-[FIXABLE] kacif token=3 base64url drops padding, so standard base64 decoders may fai
-[FIXABLE] kacif token=4 the payload is only encoded, not encrypted, unless it is a J
-[OK] kacif token=5 exp, nbf and iat are seconds since the epoch, not millisecon
-[OK] kacif token=6 clock skew between issuer and verifier needs a small leeway
+kacif [note] URL #1: the WHATWG URL standard and RFC 3986 parse some inputs diffe
+kacif [pass] URL #2: internationalized domain names are compared in punycode form
+kacif [note] URL #3: query parameter order is not significant to most servers but
+kacif [repair] URL #4: default ports (80, 443) are usually dropped in canonical for
+kacif [note] URL #5: percent-encoding is case-insensitive in hex digits but many 
+kacif [pass] URL #6: a path of /a/../b normalizes to /b, which some proxies skip
+kacif [pass] URL #7: the WHATWG URL standard and RFC 3986 parse some inputs diffe
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Stable ordering of results. Everything is a command-line option. Fails closed; options open it up.
+Findings go to stdout, diagnostics to stderr. Flags only, no config file. Strict by default, with flags to loosen.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- v0.1.0: initial tagged release.
